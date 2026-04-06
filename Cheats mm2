@@ -1,0 +1,193 @@
+-- Rayfield UI
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Window
+local Window = Rayfield:CreateWindow({
+    Name = "MM2 | Ultimate Script",
+    LoadingTitle = "Loading...",
+    ConfigurationSaving = {Enabled = false}
+})
+
+local Tab = Window:CreateTab("Main")
+
+-- Variables
+local ESPEnabled = false
+local AutoGunEnabled = false
+local AimEnabled = false
+
+-- Couleurs
+local COLORS = {
+    Murder = Color3.fromRGB(255,0,0),
+    Sheriff = Color3.fromRGB(0,0,255),
+    Innocent = Color3.fromRGB(0,255,0)
+}
+
+-- ===== ROLE =====
+local function getRole(player)
+    if player.Backpack:FindFirstChild("Knife") or (player.Character and player.Character:FindFirstChild("Knife")) then
+        return "Murder"
+    elseif player.Backpack:FindFirstChild("Gun") or (player.Character and player.Character:FindFirstChild("Gun")) then
+        return "Sheriff"
+    else
+        return "Innocent"
+    end
+end
+
+-- ===== ESP =====
+local function applyESP(player)
+    if not player.Character then return end
+
+    local char = player.Character
+    local role = getRole(player)
+    local color = COLORS[role]
+
+    local h = char:FindFirstChild("Highlight")
+    if not h then
+        h = Instance.new("Highlight")
+        h.Name = "Highlight"
+        h.FillTransparency = 0.5
+        h.Parent = char
+    end
+
+    h.FillColor = color
+    h.OutlineColor = color
+end
+
+local function clearESP()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p.Character and p.Character:FindFirstChild("Highlight") then
+            p.Character.Highlight:Destroy()
+        end
+    end
+end
+
+-- ===== AUTO GUN + RETURN =====
+local lastPosition = nil
+local picking = false
+
+local function hasGun()
+    return LocalPlayer.Backpack:FindFirstChild("Gun") 
+        or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Gun"))
+end
+
+local function getGunDrop()
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v.Name == "GunDrop" and v:IsA("Part") then
+            return v
+        end
+    end
+end
+
+local function pickGun()
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    if hasGun() then return end
+
+    local gun = getGunDrop()
+    if gun and not picking then
+        picking = true
+
+        local hrp = char.HumanoidRootPart
+
+        -- Sauvegarde position
+        lastPosition = hrp.CFrame
+
+        -- TP vers gun
+        for i = 1, 6 do
+            hrp.CFrame = gun.CFrame + Vector3.new(0,1,0)
+            task.wait(0.03)
+        end
+
+        -- Attente récupération
+        local timeout = tick() + 2
+        while not hasGun() and tick() < timeout do
+            task.wait()
+        end
+
+        -- Retour position
+        if lastPosition then
+            hrp.CFrame = lastPosition
+        end
+
+        picking = false
+    end
+end
+
+-- ===== AUTO AIM =====
+local function getMurderer()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and getRole(p) == "Murder" and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            return p
+        end
+    end
+end
+
+local function aimAt(target)
+    local hrp = target.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local camPos = Camera.CFrame.Position
+    local targetPos = hrp.Position
+
+    Camera.CFrame = Camera.CFrame:Lerp(
+        CFrame.new(camPos, targetPos),
+        0.2
+    )
+end
+
+-- ===== UI =====
+Tab:CreateToggle({
+    Name = "ESP Roles",
+    CurrentValue = false,
+    Callback = function(v)
+        ESPEnabled = v
+        if not v then clearESP() end
+    end
+})
+
+Tab:CreateToggle({
+    Name = "Auto Pick Gun + Return",
+    CurrentValue = false,
+    Callback = function(v)
+        AutoGunEnabled = v
+    end
+})
+
+Tab:CreateToggle({
+    Name = "Auto Aim Murder",
+    CurrentValue = false,
+    Callback = function(v)
+        AimEnabled = v
+    end
+})
+
+-- ===== MAIN LOOP =====
+task.spawn(function()
+    while true do
+
+        if ESPEnabled then
+            for _, p in pairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer then
+                    applyESP(p)
+                end
+            end
+        end
+
+        if AutoGunEnabled then
+            pickGun()
+        end
+
+        if AimEnabled then
+            local target = getMurderer()
+            if target then
+                aimAt(target)
+            end
+        end
+
+        task.wait(0.03)
+    end
+end)
